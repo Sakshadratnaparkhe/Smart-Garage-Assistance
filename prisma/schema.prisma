@@ -1,0 +1,135 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  OWNER
+  GARAGE
+  ADMIN
+}
+
+enum BookingStatus {
+  PENDING
+  ACCEPTED
+  REJECTED
+  IN_PROGRESS
+  COMPLETED
+  CANCELLED
+}
+
+enum InvoiceStatus {
+  UNPAID
+  PAID
+}
+
+model User {
+  id           String   @id @default(uuid())
+  name         String
+  email        String   @unique
+  passwordHash String
+  role         Role
+  phone        String?
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  // Owner-side relations
+  vehicles Vehicle[]
+  reviews  Review[]
+
+  // Garage-side relation (a GARAGE-role user owns exactly one garage profile)
+  garage Garage?
+
+  @@map("users")
+}
+
+model Vehicle {
+  id          String   @id @default(uuid())
+  ownerId     String
+  owner       User     @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  make        String
+  model       String
+  year        Int
+  plateNumber String   @unique
+  createdAt   DateTime @default(now())
+
+  bookings Booking[]
+
+  @@map("vehicles")
+}
+
+model Garage {
+  id             String   @id @default(uuid())
+  userId         String   @unique
+  user           User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  name           String
+  address        String
+  latitude       Float?
+  longitude      Float?
+  servicesOffered String[] // e.g. ["Oil Change", "Brake Repair"]
+  verified       Boolean  @default(false)
+  createdAt      DateTime @default(now())
+
+  bookings Booking[]
+  reviews  Review[]
+
+  @@map("garages")
+}
+
+model Booking {
+  id              String        @id @default(uuid())
+  vehicleId       String
+  vehicle         Vehicle       @relation(fields: [vehicleId], references: [id], onDelete: Cascade)
+  garageId        String
+  garage          Garage        @relation(fields: [garageId], references: [id], onDelete: Cascade)
+  requestedService String
+  status          BookingStatus @default(PENDING)
+  scheduledAt     DateTime?
+  createdAt       DateTime      @default(now())
+  updatedAt       DateTime      @updatedAt
+
+  serviceLog ServiceLog?
+  invoice    Invoice?
+
+  @@map("bookings")
+}
+
+model ServiceLog {
+  id         String   @id @default(uuid())
+  bookingId  String   @unique
+  booking    Booking  @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+  workDone   String
+  partsUsed  String?
+  cost       Decimal  @db.Decimal(10, 2)
+  completedAt DateTime?
+
+  @@map("service_logs")
+}
+
+model Invoice {
+  id        String        @id @default(uuid())
+  bookingId String        @unique
+  booking   Booking       @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+  amount    Decimal       @db.Decimal(10, 2)
+  status    InvoiceStatus @default(UNPAID)
+  issuedAt  DateTime      @default(now())
+
+  @@map("invoices")
+}
+
+model Review {
+  id        String   @id @default(uuid())
+  garageId  String
+  garage    Garage   @relation(fields: [garageId], references: [id], onDelete: Cascade)
+  ownerId   String
+  owner     User     @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  rating    Int      // 1-5
+  comment   String?
+  createdAt DateTime @default(now())
+
+  @@map("reviews")
+}
